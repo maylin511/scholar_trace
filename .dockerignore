@@ -1,0 +1,34 @@
+# Docker 构建时排除（避免把本地大文件/缓存打入镜像）
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pip-cache/
+.python-standalone/
+
+# Node
+node_modules/
+.npm-cache/
+frontend/dist/
+
+# 运行产物 / 数据
+*.log
+data/
+uploads/
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+
+# Docker 自身
+docker/
+Dockerfile
+.dockerignore

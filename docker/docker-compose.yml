@@ -1,0 +1,233 @@
+# ScholarTrace 依赖服务（开发环境）
+# 用法：
+#   cd docker && docker compose up -d
+# 首次启动 ES 会自动安装 analysis-ik 插件（版本与 ES 一致）。
+# 端口与 .env 保持一致：MySQL 3306 / Milvus 19530 / ES 9200 / Mongo 27017 / MinIO 9000
+#
+# 注意：应用使用的 MinIO 与 Milvus 内部 MinIO 隔离（见 docs/data-model.md §6），
+#       故此处为应用独立部署一个 MinIO，不与 milvus-standalone 共用。
+
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: st-mysql
+    restart: unless-stopped
+    ports:
+      - "3306:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_PASSWORD:-scholar123}
+      MYSQL_DATABASE: ${MYSQL_DB:-scholar_trace}
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+    volumes:
+      - st-mysql-data:/var/lib/mysql
+      # 首次启动自动执行建表 SQL（仅空库时触发，幂等）
+      - ../backend/scripts/init_mysql.sql:/docker-entrypoint-initdb.d/01-init_mysql.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-p${MYSQL_PASSWORD:-scholar123}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  etcd:
+    # Milvus 依赖的 etcd
+    image: quay.io/coreos/etcd:v3.5.16
+    container_name: st-milvus-etcd
+    restart: unless-stopped
+    environment:
+      - ETCD_AUTO_COMPACTION_MODE=revision
+      - ETCD_AUTO_COMPACTION_RETENTION=1000
+      - ETCD_QUOTA_BACKEND_BYTES=4294967296
+      - ETCD_SNAPSHOT_COUNT=50000
+    volumes:
+      - st-etcd-data:/etcd
+    command: etcd -advertise-client-urls=http://127.0.0.1:2379 -listen-client-urls http://0.0.0.0:2379 --data-dir /etcd
+    healthcheck:
+      test: ["CMD", "etcdctl", "endpoint", "health"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+
+  milvus-minio-internal:
+    # Milvus standalone 自带的 MinIO（仅 Milvus 内部用，不暴露端口给应用）
+    image: minio/minio:RELEASE.2024-09-13T20-26-02Z
+    container_name: st-milvus-minio
+    restart: unless-stopped
+    environment:
+      MINIO_ACCESS_KEY: minioadmin
+      MINIO_SECRET_KEY: minioadmin
+    volumes:
+      - st-milvus-minio-data:/minio_data
+    command: minio server /minio_data --console-address ":9001"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+
+  milvus:
+    image: milvusdb/milvus:v3.0.0
+    container_name: st-milvus
+    restart: unless-stopped
+    command: ["milvus", "run", "standalone"]
+    security_opt:
+      - seccomp:unconfined
+    environment:
+      ETCD_ENDPOINTS: etcd:2379
+      MINIO_ADDRESS: milvus-minio-internal:9000
+    volumes:
+      - st-milvus-data:/var/lib/milvus
+    ports:
+      - "19530:19530"
+      - "9091:9091"
+    depends_on:
+      - etcd
+      - milvus-minio-internal
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9091/healthz"]
+      interval: 30s
+      start_period: 90s
+      timeout: 20s
+      retries: 3
+
+  elasticsearch:
+    # IK 插件版本必须与 ES 版本完全一致；已核实 release.infinilabs.com 存在 8.19.10
+    # 注意 8.19.0 无对应 IK 发行版，不可用。
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.19.10
+    container_name: st-elasticsearch
+    restart: unless-stopped
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false          # 与 .env 一致：ES 无鉴权
+      - ES_JAVA_OPTS=-Xms512m -Xmx512m
+    ports:
+      - "9200:9200"
+    volumes:
+      - st-es-data:/usr/share/elasticsearch/data
+    # 首次启动安装 IK 中文分词插件（版本与 ES 一致），然后启动
+    command: >
+      bash -c '
+        if ! bin/elasticsearch-plugin list | grep -q analysis-ik; then
+          echo "Installing analysis-ik 8.19.10 ...";
+          bin/elasticsearch-plugin install --batch https://release.infinilabs.com/analysis-ik/stable/elasticsearch-analysis-ik-8.19.10.zip;
+        fi;
+        bin/elasticsearch
+      '
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:9200/_cluster/health || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+
+  mongodb:
+    image: mongo:8.0
+    container_name: st-mongodb
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - st-mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.runCommand({ping:1}).ok"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+
+  minio:
+    # 应用专用 MinIO（PDF/封面/头像），与 Milvus 内部 MinIO 隔离
+    image: minio/minio:RELEASE.2024-09-13T20-26-02Z
+    container_name: st-minio
+    restart: unless-stopped
+    ports:
+      - "9000:9000"
+      - "9001:9001"   # MinIO 控制台
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-minioadmin}
+    volumes:
+      - st-minio-data:/data
+    command: server /data --console-address ":9001"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+
+  # ─── 应用层 ───────────────────────────────────────────────
+  # 后端 + worker 共用同一镜像；区别仅在 command 与依赖等待。
+  # .env 从项目根加载（含 LLM/Embedding/MinerU 等远程 Key），
+  # 但五个数据服务的连接地址用 environment 覆盖为容器网络服务名
+  # （.env 里写的是 127.0.0.1，那是宿主机直连模式，容器内要用服务名）。
+
+  backend:
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    container_name: st-backend
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    env_file:
+      - ../.env
+    environment:
+      # 覆盖为容器网络服务名（.env 里是 127.0.0.1）
+      MYSQL_HOST: mysql
+      MILVUS_URI: http://milvus:19530
+      ES_URL: http://elasticsearch:9200
+      MONGO_URI: mongodb://mongodb:27017
+      MINIO_ENDPOINT: minio:9000
+    depends_on:
+      mysql:
+        condition: service_healthy
+      milvus:
+        condition: service_healthy
+      elasticsearch:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/health/deps"]
+      interval: 15s
+      timeout: 10s
+      start_period: 40s
+      retries: 10
+
+  worker:
+    # 解析 worker：轮询 parse_jobs，处理 PDF 解析/切片/索引
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    container_name: st-worker
+    restart: unless-stopped
+    env_file:
+      - ../.env
+    environment:
+      MYSQL_HOST: mysql
+      MILVUS_URI: http://milvus:19530
+      ES_URL: http://elasticsearch:9200
+      MONGO_URI: mongodb://mongodb:27017
+      MINIO_ENDPOINT: minio:9000
+    command: ["python", "-m", "app.worker.parse_worker"]
+    depends_on:
+      mysql:
+        condition: service_healthy
+      milvus:
+        condition: service_healthy
+      elasticsearch:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+
+volumes:
+  st-mysql-data:
+  st-etcd-data:
+  st-milvus-minio-data:
+  st-milvus-data:
+  st-es-data:
+  st-mongo-data:
+  st-minio-data:

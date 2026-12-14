@@ -1,0 +1,45 @@
+# ===== Python =====
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+*.pyc
+
+# ===== Node =====
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# ===== 环境与密钥 =====
+.env
+.env.*
+!.env.example
+backend/.env
+
+# ===== 缓存与工具链（本地开发用，不应提交）=====
+.npm-cache/
+.pip-cache/
+.python-standalone/
+
+# ===== 运行产物 =====
+*.log
+uploads/
+data/
+
+# ===== 构建产物 ===== 
+frontend/dist/
+.next/
+
+# ===== IDE / OS =====
+.idea/
+.vscode/
+.DS_Store
+*.swp
+*.swo
+*~
+
+# ===== Docker 数据卷（本地测试时可能生成）=====
+docker/data/

@@ -1,0 +1,13 @@
+[
+  {
+    "pdf_file": "example.pdf",
+    "title": "论文标题",
+    "authors": ["作者一", "作者二"],
+    "year": 2024,
+    "venue": "期刊或会议名",
+    "category_slug": "misc",
+    "lang": "zh",
+    "abstract": "摘要（可选；不填则尝试从 PDF 首页自动提取）",
+    "keywords": ["关键词一", "关键词二"]
+  }
+]
