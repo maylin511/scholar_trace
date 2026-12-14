@@ -17,6 +17,7 @@ dist-ssr/
 .env
 .env.*
 !.env.example
+!.env.production
 backend/.env
 
 # ===== 缓存与工具链（本地开发用，不应提交）=====
