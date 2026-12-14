@@ -54,7 +54,7 @@ if [ ! -f .env ]; then
   exit 1
 fi
 
-if grep -q '★必填★' .env; then
+if grep -v '^\s*#' .env | grep -q '★必填★'; then
   error ".env 中有未填写的配置项（★必填★）："
   grep '★必填★' .env | sed 's/^/  /'
   exit 1
