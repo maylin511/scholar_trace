@@ -9,7 +9,7 @@ venv/
 
 # ===== Node =====
 node_modules/
-dist/
+/dist/
 dist-ssr/
 *.local
 
@@ -28,10 +28,9 @@ backend/.env
 # ===== 运行产物 =====
 *.log
 uploads/
-data/
 
-# ===== 构建产物 ===== 
-frontend/dist/
+
+# ===== 构建产物 =====
 .next/
 
 # ===== IDE / OS =====

@@ -91,7 +91,22 @@ RERANK_API_KEY=你的Rerank密钥
 ### 3. 一键部署
 
 ```bash
+# 一建部署
 bash deploy.sh
+
+#### 可能出的错误
+#1 服务器没有装 Node.js
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
+sudo apt-get install -y nodejs
+node -v && npm -v
+
+#2 需要手动创建 swap 的方法
+sudo fallocate -l 4G /swapfile
+sudo chmod 600 /swapfile
+sudo mkswap /swapfile
+sudo swapon /swapfile
+free -h                       # Swap 行应显示 4.0Gi
+
 ```
 
 脚本会自动完成全部 11 个步骤（约 5-10 分钟）：

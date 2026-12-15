@@ -1,0 +1,1 @@
+import{b as e}from"./index-Bw1PZH31.js";async function r(a){const{data:t}=await e.post(`/favorites/${a}`);return t}async function n(a){const{data:t}=await e.delete(`/favorites/${a}`);return t}async function s(){const{data:a}=await e.get("/favorites");return a}export{r as a,s as f,n as r};

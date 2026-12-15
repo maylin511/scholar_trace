@@ -93,6 +93,19 @@ cp .env.production .env
 
 # 3. 一键部署
 bash deploy.sh
+
+#### 可能出的错误
+#1 服务器没有装 Node.js
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
+sudo apt-get install -y nodejs
+node -v && npm -v
+
+#2 需要手动创建 swap 的方法
+sudo fallocate -l 4G /swapfile
+sudo chmod 600 /swapfile
+sudo mkswap /swapfile
+sudo swapon /swapfile
+free -h                       # Swap 行应显示 4.0Gi
 ```
 
 部署脚本会自动完成：安装 Docker → 创建 4GB Swap → 构建前端 → 构建后端镜像 → 启动数据服务 → 初始化索引 → 创建账号 → 启动应用。

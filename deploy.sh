@@ -222,7 +222,8 @@ cp /tmp/scholartrace_nginx.conf "$SITE_CONF"
 ln -sf "$SITE_CONF" /etc/nginx/sites-enabled/scholartrace
 rm -f /etc/nginx/sites-enabled/default
 
-if nginx -t 2>&1 | grep -q "syntax is ok"; then
+if nginx -t >/dev/null 2>&1; then
+  systemctl daemon-reload
   systemctl reload nginx
   info "Nginx 配置完成并已重载"
 else
